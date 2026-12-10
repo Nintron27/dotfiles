@@ -15,6 +15,7 @@
 #   JAIL_DEV_SHELL=.#default   use another shell
 #   JAIL_DEV_SHELL=0           no dev shell
 #   JAIL_READ=/a:/b            extra read-only paths
+#   JAIL_WRITE=/a:/b           extra read-write paths (not / or $HOME or a parent of $HOME)
 {
   lib,
   pkgs,
@@ -39,7 +40,43 @@ let
     (combinators.try-fwd-env "TERM_PROGRAM")
 
     (combinators.readonly-paths-from-var "JAIL_READ" ":")
+    (readwrite-paths-from-var "JAIL_WRITE" ":")
   ];
+
+  # Read-write counterpart of jail.nix's readonly-paths-from-var (upstream only
+  # ships the read-only one, for search paths like XDG_DATA_DIRS).
+  #
+  # Runtime binds are appended after every static bind, so a writable
+  # directory hides whatever the jail mounted beneath it (the tmpfs home,
+  # configPaths, the ~/.cache/nix overlay...). Binding / or $HOME (or a parent of
+  # $HOME) would therefore hand over your shell rc files, ~/.ssh, etc.; refuse those.
+  # Missing paths are skipped with a warning.
+  readwrite-paths-from-var =
+    var: separator:
+    assert lib.isValidPosixName var;
+    combinators.include-once "readwrite-paths-from-var-${var}" (
+      combinators.add-runtime ''
+        IFS=${lib.escapeShellArg separator} read -ra JAIL_RW_DIRS <<< "''${${var}-}"
+        jail_home_real=$(realpath -e -- "$HOME")
+        for jail_rw_dir in "''${JAIL_RW_DIRS[@]}"; do
+          [ -n "$jail_rw_dir" ] || continue
+          if ! P=$(realpath -e -- "$jail_rw_dir" 2>/dev/null); then
+            echo "jail: ${var}: $jail_rw_dir does not exist; not binding it" >&2
+            continue
+          fi
+          # Trailing slash stripped so / becomes "" and matches every $HOME.
+          # (Kept in a variable: bash 5.3 mismatches "''${P%/}" inline in a case pattern.)
+          jail_rw_prefix=''${P%/}
+          case "$jail_home_real/" in
+            "$jail_rw_prefix"/*)
+              echo "jail: ${var}: refusing to bind $P read-write (it is / or contains \$HOME)" >&2
+              exit 1
+              ;;
+          esac
+          RUNTIME_ARGS+=(--bind "$P" "$P")
+        done
+      ''
+    );
 
   # Every agent here must also set `enableNix = true;` (dev-shell.nix needs the
   # Nix daemon and /nix inside the jail).
