@@ -7,6 +7,7 @@
     ./initrd-unlock.nix
     ./ddns.nix
     ./vpn.nix
+    ./bad-ram.nix
 
     ../common/base
   ];
