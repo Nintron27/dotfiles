@@ -3,5 +3,6 @@
 # itself) ever uses it. systemd-boot passes the `$` through unescaped.
 { ... }:
 {
-  boot.kernelParams = [ "memmap=4K$0x36c5f7000" ];
+  # TODO: Going to bios update, idk if that'll shift this, reupdate with new address memtest after
+#  boot.kernelParams = [ "memmap=4K$0x36c5f7000" ];
 }
