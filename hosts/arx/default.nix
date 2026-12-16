@@ -67,6 +67,8 @@
   users.users.work = {
     isNormalUser = true;
     description = "work";
+    # /dev/kvm access for hardware-accelerated VMs.
+    extraGroups = [ "kvm" ];
     openssh.authorizedKeys.keys = settings.users.nintron.sshKeys;
   };
 
